@@ -38,13 +38,15 @@ class NumpyCNN:
         n = len([k for k in d.files if k.startswith("W")])
         self.W = [d[f"W{i}"] for i in range(n)]
         self.b = [d[f"b{i}"] for i in range(n)]
+        self.s = [d[f"s{i}"] for i in range(3)]  # conv 後 BN 的 scale/shift
+        self.t = [d[f"t{i}"] for i in range(3)]
 
-    def __call__(self, img):  # img: (32,32,3) float32
+    def __call__(self, img):  # img: (32,32,3) float32，已標準化
         x = img
-        for i in range(3):  # 3 個 conv block（BN 已折疊）
+        for i in range(3):  # Conv -> MaxPool -> BN -> ReLU
             oh, ow = x.shape[0] - 2, x.shape[1] - 2
             x = conv3x3_valid(x, self.W[i], self.b[i]).reshape(oh, ow, -1)
-            x = maxpool2(np.maximum(x, 0))
+            x = np.maximum(maxpool2(x) * self.s[i] + self.t[i], 0)
         x = x.reshape(-1)
         for i in range(3, len(self.W) - 1):
             x = np.maximum(x @ self.W[i] + self.b[i], 0)
